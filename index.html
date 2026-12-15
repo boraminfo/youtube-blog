@@ -470,6 +470,11 @@
       background: white;
     }
     .sort-item:hover { background: #f8f9fa; }
+    .sort-item[draggable="true"] { cursor: grab; }
+    .sort-item.sort-dragging { opacity: 0.35; transform: scale(0.98); }
+    .sort-item.sort-drag-over { border: 2px dashed #00AEEF; background: #e8f7fd; }
+    .sort-drag-handle { color: #bbb; font-size: 1.1rem; cursor: grab; padding: 0 4px; flex-shrink: 0; user-select: none; }
+
     .sort-item .sort-num {
       font-size: 0.78rem;
       color: #aaa;
@@ -965,7 +970,8 @@
     const data = load();
     const wrap = document.getElementById('sort-list-wrap');
     wrap.innerHTML = data.map((v, i) => `
-      <div class="sort-item">
+      <div class="sort-item" draggable="true" data-idx="${i}">
+        <span class="sort-drag-handle">&#x22EE;&#x22EE;</span>
         <span class="sort-num">${i + 1}</span>
         <span class="sort-cat">${v.cat || '일반'}</span>
         <span class="sort-title">${v.title}</span>
@@ -975,6 +981,7 @@
         </div>
       </div>`
     ).join('');
+    initSortDrag();
   }
   function sortMove(idx, dir) {
     const data = load();
@@ -986,6 +993,63 @@
     renderTabs(data);
     renderCards();
   }
+  function initSortDrag() {
+    const items = document.querySelectorAll('#sort-list-wrap .sort-item');
+    let dragSrc = null;
+    items.forEach(item => {
+      /* ── 데스크톱 드래그 ── */
+      item.addEventListener('dragstart', e => {
+        dragSrc = item;
+        item.classList.add('sort-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      item.addEventListener('dragend', () => {
+        item.classList.remove('sort-dragging');
+        items.forEach(i => i.classList.remove('sort-drag-over'));
+      });
+      item.addEventListener('dragover', e => {
+        e.preventDefault();
+        items.forEach(i => i.classList.remove('sort-drag-over'));
+        item.classList.add('sort-drag-over');
+      });
+      item.addEventListener('drop', e => {
+        e.preventDefault();
+        if (!dragSrc || dragSrc === item) return;
+        const si = parseInt(dragSrc.dataset.idx);
+        const di = parseInt(item.dataset.idx);
+        const data = load();
+        const moved = data.splice(si, 1)[0];
+        data.splice(di, 0, moved);
+        save(data); renderTabs(data); renderCards(); renderSortList();
+      });
+      /* ── 모바일 터치 드래그 ── */
+      item.addEventListener('touchstart', () => {
+        dragSrc = item;
+        item.classList.add('sort-dragging');
+      }, { passive: true });
+      item.addEventListener('touchmove', e => {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const el = document.elementFromPoint(touch.clientX, touch.clientY);
+        const target = el ? el.closest('.sort-item') : null;
+        items.forEach(i => i.classList.remove('sort-drag-over'));
+        if (target && target !== dragSrc) target.classList.add('sort-drag-over');
+      }, { passive: false });
+      item.addEventListener('touchend', () => {
+        item.classList.remove('sort-dragging');
+        const over = document.querySelector('.sort-item.sort-drag-over');
+        items.forEach(i => i.classList.remove('sort-drag-over'));
+        if (!over || over === dragSrc) return;
+        const si = parseInt(dragSrc.dataset.idx);
+        const di = parseInt(over.dataset.idx);
+        const data = load();
+        const moved = data.splice(si, 1)[0];
+        data.splice(di, 0, moved);
+        save(data); renderTabs(data); renderCards(); renderSortList();
+      });
+    });
+  }
+
   document.getElementById('sort-btn').addEventListener('click', openSortModal);
   document.getElementById('sort-overlay').addEventListener('click', e => {
     if (e.target === document.getElementById('sort-overlay')) closeSortModal();
