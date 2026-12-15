@@ -580,6 +580,7 @@
     </div>
     <button id="add-btn">추가하기</button>
     <button id="naver-btn">네이버 블로그 글 생성</button>
+    <button id="check-btn" class="io-btn" style="background:#e67e22;color:white;margin-left:6px;">영상 상태 확인</button>
     <button id="sort-btn" class="io-btn" style="background:#6c5ce7;color:white;margin-left:6px;">순서 변경</button>
     <button id="export-btn" class="io-btn">JSON 내보내기</button>
     <label id="import-label" class="io-btn">JSON 가져오기<input type="file" id="import-file" accept=".json"/></label>
@@ -600,6 +601,7 @@
 <div id="edit-overlay">
   <div id="edit-box">
     <h3>영상 정보 수정</h3>
+    <div class="form-row"><input type="text" id="edit-url" placeholder="새 유튜브 URL (교체 시만 입력)" /></div>
     <div class="form-row"><input type="text" id="edit-title" placeholder="제목" /></div>
     <div class="form-row"><input type="text" id="edit-cat"   placeholder="카테고리" /></div>
     <div class="form-row"><input type="text" id="edit-date"  placeholder="날짜 (예: 2026-04-27)" /></div>
@@ -717,14 +719,23 @@
     }
     empty.style.display = 'none';
 
+    const statuses = JSON.parse(sessionStorage.getItem('videoStatuses') || '{}');
     grid.innerHTML = filtered.map((v) => {
 
       const idx = data.indexOf(v);
       const thumb = `https://img.youtube.com/vi/${v.id}/hqdefault.jpg`;
+      const isUnavail = statuses[v.id] === false;
+      const unavailBadge = isUnavail
+        ? '<div style="position:absolute;top:8px;left:8px;background:rgba(220,38,38,0.9);color:white;padding:3px 8px;border-radius:6px;font-size:0.75rem;font-weight:bold;z-index:10;">⚠️ 영상없음</div>'
+        : '';
+      const replaceBtn = (isAdmin && isUnavail)
+        ? `<span style="cursor:pointer;color:#e67e22;font-size:1rem;" onclick="replaceVideo(${idx})" title="URL 교체">🔄</span>`
+        : '';
       return `
         <div class="card" draggable="true" data-idx="${idx}">
           <div class="thumb-wrap" onclick="openModal('${v.id}')">
             <img src="${thumb}" alt="${v.title}" loading="lazy" />
+            ${unavailBadge}
             <div class="play-btn">
               <svg viewBox="0 0 68 48" xmlns="http://www.w3.org/2000/svg">
                 <path d="M66.5 7.7C65.7 4.8 63.4 2.5 60.5 1.7 55.2 0 34 0 34 0S12.8 0 7.5 1.7C4.6 2.5 2.3 4.8 1.5 7.7 0 13 0 24 0 24s0 11 1.5 16.3c.8 2.9 3.1 5.2 6 6C12.8 48 34 48 34 48s21.2 0 26.5-1.7c2.9-.8 5.2-3.1 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#00AEEF"/>
@@ -772,6 +783,26 @@
     renderCards();
   });
 
+  /* ─── URL 입력 시 제목 자동 가져오기 ─── */
+  document.getElementById('in-url').addEventListener('change', async () => {
+    const url = document.getElementById('in-url').value.trim();
+    const id = extractId(url);
+    if (!id) return;
+    const titleEl = document.getElementById('in-title');
+    titleEl.value = '';
+    titleEl.placeholder = '제목 가져오는 중...';
+    try {
+      const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`);
+      if (res.ok) {
+        const d = await res.json();
+        titleEl.value = d.title;
+        titleEl.placeholder = '제목';
+      } else {
+        titleEl.placeholder = '⚠️ 영상 없음 또는 비공개';
+      }
+    } catch { titleEl.placeholder = '제목'; }
+  });
+
   /* ─── 영상 삭제 ─── */
   function removeVideo(idx) {
     if (!isAdmin) { alert('관리자 모드에서만 삭제할 수 있습니다.'); return; }
@@ -783,6 +814,21 @@
     renderCards();
   }
 
+  /* ─── 영상 순서 이동 ─── */
+  function moveUp(idx) {
+    if (!isAdmin || idx === 0) return;
+    const data = load();
+    [data[idx - 1], data[idx]] = [data[idx], data[idx - 1]];
+    save(data); renderTabs(data); renderCards();
+  }
+  function moveDown(idx) {
+    if (!isAdmin) return;
+    const data = load();
+    if (idx >= data.length - 1) return;
+    [data[idx], data[idx + 1]] = [data[idx + 1], data[idx]];
+    save(data); renderTabs(data); renderCards();
+  }
+
   /* ─── 영상 수정 ─── */
   let editIdx = -1;
 
@@ -791,12 +837,26 @@
     const data = load();
     const v = data[idx];
     editIdx = idx;
+    document.getElementById('edit-url').value   = '';
     document.getElementById('edit-title').value = v.title || '';
     document.getElementById('edit-cat').value   = v.cat   || '';
     document.getElementById('edit-date').value  = v.date  || '';
     document.getElementById('edit-desc').value  = v.desc  || '';
     document.getElementById('edit-overlay').classList.add('open');
   }
+
+  document.getElementById('edit-url').addEventListener('change', async () => {
+    const url = document.getElementById('edit-url').value.trim();
+    const id = extractId(url);
+    if (!id) return;
+    try {
+      const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`);
+      if (res.ok) {
+        const d = await res.json();
+        document.getElementById('edit-title').value = d.title;
+      }
+    } catch {}
+  });
 
   function closeEdit() {
     document.getElementById('edit-overlay').classList.remove('open');
@@ -806,6 +866,15 @@
   function saveEdit() {
     if (!isAdmin || editIdx < 0) return;
     const data = load();
+    const newUrl = document.getElementById('edit-url').value.trim();
+    if (newUrl) {
+      const newId = extractId(newUrl);
+      if (!newId) { alert('올바른 유튜브 URL이 아닙니다.'); return; }
+      data[editIdx].id = newId;
+      const statuses = JSON.parse(sessionStorage.getItem('videoStatuses') || '{}');
+      statuses[newId] = true;
+      sessionStorage.setItem('videoStatuses', JSON.stringify(statuses));
+    }
     data[editIdx].title = document.getElementById('edit-title').value.trim();
     data[editIdx].cat   = document.getElementById('edit-cat').value.trim();
     data[editIdx].date  = document.getElementById('edit-date').value.trim();
@@ -938,6 +1007,53 @@
       }
     }
   });
+
+  /* ─── 영상 상태 확인 ─── */
+  document.getElementById('check-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('check-btn');
+    btn.textContent = '확인 중...';
+    btn.disabled = true;
+    const data = load();
+    const results = await Promise.all(data.map(async v => {
+      try {
+        const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${v.id}&format=json`);
+        return res.ok;
+      } catch { return false; }
+    }));
+    const statuses = {};
+    data.forEach((v, i) => { statuses[v.id] = results[i]; });
+    sessionStorage.setItem('videoStatuses', JSON.stringify(statuses));
+    btn.textContent = '영상 상태 확인';
+    btn.disabled = false;
+    renderCards();
+    const unavailList = data.filter((v, i) => !results[i]);
+    if (unavailList.length === 0) {
+      alert('확인 완료\n모든 영상(' + data.length + '개) 정상입니다.');
+    } else {
+      const detail = unavailList.map(v => '⚠️ [' + (v.cat || '?') + '] ' + v.title).join('\n');
+      alert('확인 완료 — 총 ' + data.length + '개 중 ' + unavailList.length + '개 없음\n\n' + detail);
+    }
+  });
+
+  /* ─── 영상 URL 교체 ─── */
+  async function replaceVideo(idx) {
+    const newUrl = prompt('새 유튜브 URL을 입력하세요:');
+    if (!newUrl) return;
+    const newId = extractId(newUrl);
+    if (!newId) { alert('올바른 유튜브 URL이 아닙니다.'); return; }
+    const data = load();
+    const oldId = data[idx].id;
+    data[idx].id = newId;
+    try {
+      const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${newId}&format=json`);
+      if (res.ok) { const d = await res.json(); data[idx].title = d.title; }
+    } catch {}
+    save(data);
+    const statuses = JSON.parse(sessionStorage.getItem('videoStatuses') || '{}');
+    delete statuses[oldId]; statuses[newId] = true;
+    sessionStorage.setItem('videoStatuses', JSON.stringify(statuses));
+    renderTabs(data); renderCards();
+  }
 
   /* ─── 드래그로 순서 변경 ─── */
   let dragSrcIdx = null;
