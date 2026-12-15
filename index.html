@@ -1017,8 +1017,8 @@
     const results = await Promise.all(data.map(async v => {
       try {
         const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${v.id}&format=json`);
-        return res.ok || res.status === 401;
-      } catch { return false; }
+        return res.status !== 404;
+      } catch { return true; }
     }));
     const statuses = {};
     data.forEach((v, i) => { statuses[v.id] = results[i]; });
