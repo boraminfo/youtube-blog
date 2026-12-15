@@ -423,6 +423,108 @@
     body.admin-mode #add-section { display: block; }
     #add-section { display: none; }
 
+
+    /* ── 순서 변경 모달 ── */
+    #sort-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+    }
+    #sort-overlay.open { display: flex; }
+    #sort-box {
+      background: white;
+      border-radius: 12px;
+      width: 90%;
+      max-width: 640px;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #sort-box-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #sort-box-header h3 { font-size: 1rem; color: #333; }
+    #sort-box-header span { cursor: pointer; font-size: 1.5rem; color: #aaa; }
+    #sort-list-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 16px;
+    }
+    .sort-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      background: white;
+    }
+    .sort-item:hover { background: #f8f9fa; }
+    .sort-item .sort-num {
+      font-size: 0.78rem;
+      color: #aaa;
+      min-width: 22px;
+      text-align: center;
+    }
+    .sort-item .sort-cat {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #00AEEF;
+      white-space: nowrap;
+    }
+    .sort-item .sort-title {
+      flex: 1;
+      font-size: 0.85rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .sort-arrows {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .sort-arrows button {
+      width: 28px;
+      height: 24px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: white;
+      cursor: pointer;
+      font-size: 0.75rem;
+      color: #555;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .sort-arrows button:hover { background: #00AEEF; color: white; border-color: #00AEEF; }
+    .sort-arrows button:disabled { opacity: 0.3; cursor: default; }
+    #sort-box-footer {
+      padding: 12px 20px;
+      border-top: 1px solid #eee;
+      display: flex;
+      justify-content: flex-end;
+    }
+    #sort-close-btn {
+      padding: 9px 24px;
+      background: #eee;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
     footer {
       text-align: center;
       padding: 20px;
@@ -460,6 +562,7 @@
     </div>
     <button id="add-btn">추가하기</button>
     <button id="naver-btn">네이버 블로그 글 생성</button>
+    <button id="sort-btn" class="io-btn" style="background:#6c5ce7;color:white;margin-left:6px;">순서 변경</button>
     <button id="export-btn" class="io-btn">JSON 내보내기</button>
     <label id="import-label" class="io-btn">JSON 가져오기<input type="file" id="import-file" accept=".json"/></label>
 
@@ -508,6 +611,21 @@
     <div id="naver-box-footer">
       <button id="naver-close-btn" onclick="closeNaver()">닫기</button>
       <button id="copy-btn" onclick="copyNaverText()">글 텍스트 복사</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- 순서 변경 모달 -->
+<div id="sort-overlay">
+  <div id="sort-box">
+    <div id="sort-box-header">
+      <h3>영상 순서 변경</h3>
+      <span onclick="closeSortModal()">&#x2715;</span>
+    </div>
+    <div id="sort-list-wrap"></div>
+    <div id="sort-box-footer">
+      <button id="sort-close-btn" onclick="closeSortModal()">닫기</button>
     </div>
   </div>
 </div>
@@ -834,6 +952,44 @@
       });
     });
   }
+
+  /* ─── 순서 변경 모달 ─── */
+  function openSortModal() {
+    renderSortList();
+    document.getElementById('sort-overlay').classList.add('open');
+  }
+  function closeSortModal() {
+    document.getElementById('sort-overlay').classList.remove('open');
+  }
+  function renderSortList() {
+    const data = load();
+    const wrap = document.getElementById('sort-list-wrap');
+    wrap.innerHTML = data.map((v, i) => `
+      <div class="sort-item">
+        <span class="sort-num">${i + 1}</span>
+        <span class="sort-cat">${v.cat || '일반'}</span>
+        <span class="sort-title">${v.title}</span>
+        <div class="sort-arrows">
+          <button onclick="sortMove(${i}, -1)" ${i === 0 ? 'disabled' : ''}>&#x25B2;</button>
+          <button onclick="sortMove(${i},  1)" ${i === data.length - 1 ? 'disabled' : ''}>&#x25BC;</button>
+        </div>
+      </div>`
+    ).join('');
+  }
+  function sortMove(idx, dir) {
+    const data = load();
+    const target = idx + dir;
+    if (target < 0 || target >= data.length) return;
+    [data[idx], data[target]] = [data[target], data[idx]];
+    save(data);
+    renderSortList();
+    renderTabs(data);
+    renderCards();
+  }
+  document.getElementById('sort-btn').addEventListener('click', openSortModal);
+  document.getElementById('sort-overlay').addEventListener('click', e => {
+    if (e.target === document.getElementById('sort-overlay')) closeSortModal();
+  });
 
   /* ─── JSON 내보내기 ─── */
   document.getElementById('export-btn').addEventListener('click', () => {
