@@ -522,6 +522,19 @@
       display: flex;
       justify-content: flex-end;
     }
+    #sort-github-btn {
+      padding: 9px 20px;
+      background: #2ecc71;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      margin-right: auto;
+    }
+    #sort-github-btn:hover { background: #27ae60; }
+    #sort-github-btn:disabled { background: #aaa; cursor: default; }
+    #sort-status { font-size: 0.85rem; }
     #sort-close-btn {
       padding: 9px 24px;
       background: #eee;
@@ -630,6 +643,8 @@
     </div>
     <div id="sort-list-wrap"></div>
     <div id="sort-box-footer">
+      <button id="sort-github-btn" onclick="saveToGithub()">GitHub에 저장</button>
+      <span id="sort-status"></span>
       <button id="sort-close-btn" onclick="closeSortModal()">닫기</button>
     </div>
   </div>
@@ -1060,6 +1075,58 @@
   document.getElementById('sort-overlay').addEventListener('click', e => {
     if (e.target === document.getElementById('sort-overlay')) closeSortModal();
   });
+
+  /* ─── GitHub 자동 저장 ─── */
+  const GITHUB_OWNER = 'boraminfo';
+  const GITHUB_REPO  = 'youtube-blog';
+  const GITHUB_FILE  = 'videos.json';
+
+  async function saveToGithub() {
+    let token = localStorage.getItem('gh_pat');
+    if (!token) {
+      token = prompt(
+        'GitHub Personal Access Token 입력 (최초 1회)\n\n'
+        + 'github.com → Settings → Developer settings\n'
+        + '→ Personal access tokens (classic)\n'
+        + '→ Generate new token → repo 권한 체크'
+      );
+      if (!token) return;
+      localStorage.setItem('gh_pat', token.trim());
+      token = token.trim();
+    }
+    const btn = document.getElementById('sort-github-btn');
+    const st  = document.getElementById('sort-status');
+    btn.disabled = true;
+    st.textContent = '저장 중...';
+    st.style.color = '#888';
+
+    const json    = JSON.stringify(load(), null, 2);
+    const encoded = btoa(unescape(encodeURIComponent(json)));
+    const apiUrl  = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${GITHUB_FILE}`;
+    const headers = {
+      'Authorization': `token ${token}`,
+      'Accept': 'application/vnd.github.v3+json',
+      'Content-Type': 'application/json'
+    };
+    try {
+      const shaRes = await fetch(apiUrl, { headers });
+      if (!shaRes.ok) { localStorage.removeItem('gh_pat'); throw new Error('token'); }
+      const { sha } = await shaRes.json();
+      const upRes = await fetch(apiUrl, {
+        method: 'PUT', headers,
+        body: JSON.stringify({ message: '영상 순서 변경', content: encoded, sha })
+      });
+      if (!upRes.ok) throw new Error('update');
+      st.textContent = '✅ 저장 완료';
+      st.style.color = '#03c75a';
+      setTimeout(() => { st.textContent = ''; }, 3000);
+    } catch (e) {
+      st.textContent = e.message === 'token' ? '❌ 토큰 오류 (다시 클릭하면 재입력)' : '❌ 저장 실패';
+      st.style.color = '#e74c3c';
+    } finally {
+      btn.disabled = false;
+    }
+  }
 
   /* ─── JSON 내보내기 ─── */
   document.getElementById('export-btn').addEventListener('click', () => {
