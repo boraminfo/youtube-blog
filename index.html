@@ -1002,15 +1002,21 @@
         dragSrc = item;
         item.classList.add('sort-dragging');
         e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', item.dataset.idx);
       });
       item.addEventListener('dragend', () => {
         item.classList.remove('sort-dragging');
         items.forEach(i => i.classList.remove('sort-drag-over'));
+        dragSrc = null;
       });
       item.addEventListener('dragover', e => {
         e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
         items.forEach(i => i.classList.remove('sort-drag-over'));
-        item.classList.add('sort-drag-over');
+        if (dragSrc !== item) item.classList.add('sort-drag-over');
+      });
+      item.addEventListener('dragleave', () => {
+        item.classList.remove('sort-drag-over');
       });
       item.addEventListener('drop', e => {
         e.preventDefault();
