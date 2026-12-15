@@ -684,7 +684,7 @@
   let currentCat = 'all';
 
   function renderTabs(data) {
-    const cats = ['all', ...new Set(data.map(v => v.cat).filter(Boolean))];
+    const cats = [...new Set(data.map(v => v.cat).filter(Boolean)), 'all'];
     const bar = document.getElementById('tab-bar');
     bar.innerHTML = cats.map(c =>
       `<button class="tab-btn ${c === currentCat ? 'active' : ''}"
